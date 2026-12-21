@@ -1,0 +1,12 @@
+# Local editor settings and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+~$*
+
+# Keep private spreadsheets and exports out of Git.
+*.csv
+*.xlsx
+!/sample-messy.csv
