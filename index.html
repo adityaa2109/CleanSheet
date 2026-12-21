@@ -7,6 +7,9 @@
   <title>CleanSheet — CSV and Excel cleaner</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
+  <script src="./vendor/papaparse-5.5.3.min.js" defer></script>
+  <script src="./vendor/xlsx-0.20.3.full.min.js" defer></script>
+  <script src="./data.js" defer></script>
   <script src="./script.js" defer></script>
 </head>
 <body>
@@ -60,6 +63,15 @@
           <p id="file-info"></p>
         </div>
       </div>
+      <div id="summary" hidden>
+        <div class="sheet-info">
+          <label for="sheet">Sheet</label>
+          <span id="sheet-name"></span>
+          <div class="select-wrap" hidden><select id="sheet" aria-label="Sheet"></select></div>
+        </div>
+        <div><span>Rows</span><strong id="rows"></strong></div>
+        <div><span>Columns</span><strong id="columns"></strong></div>
+      </div>
       <div class="source-buttons">
         <button id="choose" class="primary" type="button" aria-describedby="privacy">
           <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -86,21 +98,26 @@
       <div class="drop-hint" aria-hidden="true">Drop one CSV or XLSX file</div>
     </section>
 
-    <div class="visually-hidden" id="announcement" role="status" aria-atomic="true"></div>
+    <p id="warning" role="status"></p>
+    <div id="busy" role="status" aria-live="polite" hidden></div>
     <div id="notice" role="status" aria-atomic="true"></div>
     <div id="error" role="alert" aria-atomic="true"></div>
 
+    <details id="invalid" hidden>
+      <summary>Show rows with invalid dates</summary>
+      <p id="invalid-rows"></p>
+    </details>
     <div class="workspace">
       <section class="panel cleaning" aria-labelledby="tools-heading">
         <h2 id="tools-heading">Cleaning tools</h2>
         <div class="tools">
-          <button type="button" disabled>
+          <button type="button" id="trim" disabled>
             <span class="tool-icon">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v14M21 5v14M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3"/></svg>
             </span>
             <span><strong>Trim spaces</strong><small>Remove extra spaces in cells</small></span>
           </button>
-          <button type="button" disabled>
+          <button type="button" id="duplicates" disabled>
             <span class="tool-icon">
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1M12 14.5h5"/>
@@ -108,7 +125,7 @@
             </span>
             <span><strong>Remove duplicates</strong><small>Keep the first of identical rows</small></span>
           </button>
-          <button type="button" disabled>
+          <button type="button" id="empty" disabled>
             <span class="tool-icon">
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 15h18M10 12h4"/>
@@ -116,13 +133,13 @@
             </span>
             <span><strong>Remove empty data</strong><small>Delete blank rows and columns</small></span>
           </button>
-          <button type="button" disabled>
+          <button type="button" id="names" disabled>
             <span class="tool-icon">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18 7 5l5 13M4 14h6M15 10a4 4 0 0 1 6 3v5m0-5h-3a2.5 2.5 0 0 0 0 5c2 0 3-1 3-2"/></svg>
             </span>
             <span><strong>Clean column names</strong><small>Make headers consistent and unique</small></span>
           </button>
-          <button type="button" disabled>
+          <button type="button" id="dates" disabled>
             <span class="tool-icon">
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18m-13 5 2.5 2.5L16 13"/>
@@ -137,17 +154,17 @@
         <div class="panel-head">
           <h2 id="preview-heading">Data preview</h2>
           <div class="history">
-            <button type="button" disabled>
+            <button type="button" id="undo" disabled>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11h11a6 6 0 0 1 0 12" transform="translate(0 -3)"/><path d="M8 3 3 8l5 5"/></svg>
               Undo
             </button>
-            <button type="button" disabled>
+            <button type="button" id="reset" disabled>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 10A9 9 0 1 1 5 18"/></svg>
               Reset
             </button>
           </div>
         </div>
-        <div class="empty-grid">
+        <div class="empty-grid" id="empty-grid">
           <div class="column-letters" aria-hidden="true">
             <span></span><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span>
           </div>
@@ -162,19 +179,49 @@
             <p id="preview-note">Choose a file or try the sample data.</p>
           </div>
         </div>
+        <div id="grid" tabindex="0" role="region" aria-label="Spreadsheet preview, scroll for more cells" hidden></div>
+        <p id="preview-count" hidden></p>
         <div class="download">
           <h3>Download</h3>
-          <button type="button" aria-label="Download CSV" disabled>
+          <button type="button" id="csv" aria-label="Download CSV" disabled>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
             CSV
           </button>
-          <button type="button" aria-label="Download XLSX" disabled>
+          <button type="button" id="xlsx" aria-label="Download XLSX" disabled>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
             XLSX
           </button>
         </div>
       </section>
     </div>
+    <dialog id="date-dialog" aria-labelledby="date-heading">
+      <form id="date-form">
+        <h2 id="date-heading">Format dates</h2>
+        <p>Choose columns to convert to YYYY-MM-DD. Invalid dates will stay as they are.</p>
+        <fieldset id="date-options">
+          <legend>Columns</legend>
+          <div id="date-list"></div>
+        </fieldset>
+        <fieldset id="date-order" hidden>
+          <legend id="example"></legend>
+          <label><input type="radio" name="order" value="day"><span id="day-label"></span></label>
+          <label><input type="radio" name="order" value="month"><span id="month-label"></span></label>
+        </fieldset>
+        <div class="dialog-actions">
+          <button type="button" id="cancel-dates">Cancel</button>
+          <button type="submit" id="apply-dates" class="primary" disabled>Apply dates</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm" aria-labelledby="confirm-heading" aria-describedby="confirm-text">
+      <h2 id="confirm-heading"></h2>
+      <p id="confirm-text"></p>
+      <label id="book-choice" hidden>Sheet <span class="select-wrap"><select id="initial-sheet"></select></span></label>
+      <form method="dialog" class="dialog-actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button value="yes" class="primary" id="proceed"></button>
+      </form>
+    </dialog>
   </main>
 </body>
 </html>

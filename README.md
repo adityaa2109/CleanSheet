@@ -1,89 +1,91 @@
 # CleanSheet
 
-Office exports often contain duplicate rows, inconsistent dates and extra spaces.
-CleanSheet aims to make these problems easy to fix in the browser without formulas.
+[Open CleanSheet](https://adityaa2109.github.io/CleanSheet/) · [Download the source](https://github.com/adityaa2109/CleanSheet/archive/refs/heads/main.zip) · [Test guide](docs/TESTING.md)
 
-**Day 1 of 7 — layout and local file selection.** You can select, replace and
-remove a file. The table is an empty illustration. Reading rows, choosing sheets,
-cleaning, undo, reset and downloads are scheduled for later days.
+CleanSheet helps you fix a messy CSV or Excel export without writing formulas or sending the file to a server. It works in a browser and is free under the MIT License.
 
-## Run it
+![CleanSheet showing six cleaned sample rows, Hindi and Marathi text, zero-padded IDs and two invalid dates](docs/preview.jpg)
 
-1. Extract the ZIP. Keep the files together and open `index.html` in your browser.
-   No installation, server or build command is needed for this version.
-2. Choose **Try sample data**, select a CSV or XLSX with **Choose file**, or drop
-   one file onto the dotted area.
-3. Check the file name, type and size. Use **Change file** to replace it or
-   **Remove file** (×) to clear the selection. The original file stays untouched.
-4. Use the moon or sun button to switch themes. Use Tab to move between controls
-   and Enter or Space to activate a focused button.
+## Try it
 
-## How the code works
+1. Choose **Try sample data**, drop one file, or use **Choose file**. For a workbook with several sheets, pick the one to clean.
+2. Check the file name and counts. Row 1 contains the headers. The preview shows up to 100 data rows. Scroll sideways for more columns. The tools and downloads use the whole selected sheet.
+3. Choose a cleaning tool. The result tells you how many cells, rows or columns changed. You can undo up to eight recent changes. **Reset** restores the sheet as it was when opened.
+4. Choose **CSV** or **XLSX**. For example, `contacts.xlsx` becomes `contacts-cleaned.xlsx`. Download before switching sheets, leaving the page or reloading.
 
-- `index.html` defines the sections, labels and buttons.
-- `style.css` starts with the small screen layout. Media queries change it when
-  there is room for two columns. Colour variables define the two themes.
-- `script.js` sends every selection through the same checks. It keeps the current
-  file until a replacement passes. The browser reads at most the first 4,096
-  bytes for preliminary checks. File names appear as plain text.
-- `sample-messy.csv` contains invented records. The JavaScript includes a copy so
-  the button also works when the browser cannot read neighbouring local files.
-  Keep both copies in sync. Inspect the original CSV in a text editor to see
-  leading zeros, repeated headers, Hindi and Marathi text, and the literal
-  formula example `=2+3`. A spreadsheet editor may evaluate that example.
+**For phone numbers or IDs with leading zeros, choose XLSX.** CleanSheet writes every Excel cell as text. A spreadsheet program may guess types when opening CSV files, even when the original CSV text contains all the zeros.
 
-## Privacy
+## What each tool does
 
-CleanSheet runs in the current tab. The app sends no file data over the network,
-writes no cookies and includes no analytics. It keeps a temporary reference to
-the chosen file and saves only the theme preference, if browser settings allow.
-Removing the file or reloading the page clears the selection.
-
-## Day 1 tests
-
-| Action | Expected result |
+| Tool | Effect |
 | --- | --- |
-| Open the page without a network connection. Use Tab and Enter on Try sample data. | A visible focus ring appears. The selected file is sample-messy.csv. |
-| Use Change file to select a small CSV. Cancel a second choice. | The CSV stays selected. |
-| Drop one unprotected XLSX saved by Excel. | Its name, type, size and a warning about rounded numbers appear. |
-| Drop a text file, two files together, an empty CSV or a file over 10 MB. | A relevant message appears and the previous file remains selected. |
-| Remove the file and select it again. | The first screen returns, then the selection appears again. |
-| Change theme and reload. | The selection clears. The theme remains if storage is allowed. |
-| Set the viewport to 320 pixels wide. | The buttons stack and the page fits without sideways scrolling. |
+| Trim spaces | Removes surrounding whitespace on each line and reduces repeated spaces. Preserves line breaks. Includes headers. |
+| Remove duplicates | Compares whole rows exactly, including case and whitespace. Keeps the first occurrence. |
+| Remove empty data | Removes rows with no values, plus columns with neither a header nor any values. Trim first if a cell only contains spaces. |
+| Clean column names | Converts names to lowercase with underscores. Preserves Unicode letters, marks and numbers. A blank in position 3 becomes `column_3`. Repeats get suffixes such as `_2`. |
+| Format dates | Converts only selected columns to `YYYY-MM-DD`. Asks how to interpret ambiguous dates. Lists current row numbers for invalid values and leaves them unchanged. |
 
-### What has been checked
+For example, `03/04/2026` becomes `2026-04-03` with day first and `2026-03-04` with month first. The choice applies to ambiguous entries in that operation. Unambiguous entries such as `31/01/2026` and `12/25/2026` can coexist. Text dates need a four-digit year and consistent slash, dot or hyphen separators. Calendar arithmetic and Excel serial dates avoid time-zone conversions.
 
-In desktop Chrome, the file picker accepted the bundled CSV and rejected a
-zero-byte replacement. The keyboard sample action, removal and theme persistence
-worked. The page fit in 320, 390 and 480 pixel wide test frames. Simulated drops
-covered multiple files, long names, plain-text rendering of markup-like names,
-invalid types, blank data, file signatures, and the 10 MB boundary. Selection
-accepted 10,000,000 bytes and rejected 10,000,001 bytes. These are selection
-tests only. Large-file parsing performance has not been measured.
+## Privacy and data safety
 
-### Known limits
+- The page reads local files in browser memory. CleanSheet does not upload files, log cell values, set cookies or use analytics. Only the theme preference is saved when the browser permits it. The hosting provider receives ordinary page requests when the hosted version is opened.
+- HTML-like input is displayed as text. Formula cells are never evaluated by the app. For XLSX imports, cached results are preferred. A formula with no saved result is shown as text when available.
+- CSV exports use UTF-8 with a byte order mark (BOM), quoted fields and comma separators. Potential formula prefixes receive a leading apostrophe in the download. Ordinary signed numbers are preserved. This precaution changes the exported text of flagged cells and does not guarantee how other software will interpret a later re-save.
+- XLSX exports contain one sheet named **Cleaned**. They do not preserve formatting, live formulas, comments, charts, other sheets or original cell types. Exporting as text also protects values that start with an equals sign.
+- Existing Excel rounding cannot be reversed. If a CSV encoding warning appears, export a new UTF-8 CSV from the original application.
 
-The 10 MB limit is provisional. The file signature is a short pattern at the
-start of a file. It can catch some renamed or protected files, but it cannot
-prove that an Excel workbook is valid. Header-only files, damaged archive
-contents, encodings and sheet contents still need full parsing. Testing with
-real workbooks, physical phones, local offline opening, Edge, Firefox and
-Safari remains open.
+## Run locally
 
-## Remaining plan
+Download and extract the full ZIP, then open `index.html`. Keep the folders together. There is no server, installation or build step. The sample button uses an embedded copy of [sample-messy.csv](sample-messy.csv) so it works without a server. The sample contains invented data and a literal `=2+3` example. Use a text editor to inspect the raw file.
 
-- Day 2 — read CSV and Excel, select a sheet and preview up to 100 rows.
-- Days 3–4 — add cleaning actions, date choices, undo and reset.
-- Day 5 — add safe CSV and XLSX exports.
-- Day 6 — check accessibility, errors, browser compatibility and performance.
-- Day 7 — finish the README with a verified public demo and screenshot,
-  deploy the root folder to GitHub Pages and tag v1.0.0 after testing.
+To work with Git instead:
 
-## Contributing
+```sh
+git clone https://github.com/adityaa2109/CleanSheet.git
+cd CleanSheet
+```
 
-Use made-up data in issue reports. Include the browser, steps, expected
-result and actual result. Keep changes focused and repeat the relevant tests.
-Do not commit personal spreadsheets. The included .gitignore excludes CSV and
-XLSX files by default, with an exception for the bundled sample.
+- `index.html` contains the controls and dialogs. `style.css` defines the layout, light and dark themes, and keyboard focus styles.
+- `data.js` handles reading, cleaning, undo history and export. `script.js` handles user actions and preview rendering.
+- The `vendor` folder contains local, pinned copies of [Papa Parse 5.5.3](https://github.com/mholt/PapaParse/tree/5.5.3) and [SheetJS CE 0.20.3](https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js). Their [MIT](vendor/PapaParse-LICENSE.txt) and [Apache 2.0](vendor/SheetJS-LICENSE.txt) licenses are included. No CDN requests are made at runtime.
 
-Released under the [MIT License](LICENSE).
+## Limits and test coverage
+
+| Limit | Maximum |
+| --- | ---: |
+| Input file size | 10,000,000 bytes |
+| Data rows per sheet | 50,000 |
+| Columns | 200 |
+| Rectangular cells, including headers | 500,000 |
+| Declared expanded XLSX size | 32,000,000 bytes |
+| XLSX archive entries | 4,096 |
+| Characters per cell when exporting XLSX | 32,767 |
+
+All limits apply together. Split larger tables before loading. Memory and speed vary by device. A large file can briefly pause the browser while it is processed.
+
+The automated checks include a 10 MB CSV with 50,000 data rows, over-limit tables, two-sheet workbooks, formula-like text, long IDs, invalid dates and export round trips. The suite passed under UTC, Asia/Kolkata, America/Los_Angeles and Pacific/Auckland. Chrome desktop checks covered the sample, workbook selection, downloads and simulated widths of 320, 390 and 480 pixels. The downloaded files were read back programmatically.
+
+Physical phones, other browser engines and native Excel or LibreOffice opening have not been independently verified. See [testing instructions](docs/TESTING.md) to repeat the checks.
+
+## Known limitations
+
+Only UTF-8 CSV and unprotected XLSX files are supported. The separator is inferred from comma, semicolon and tab. Check unusual exports in the preview. Short rows are padded with blanks so extra fields in longer rows survive. Blank header labels in the preview are visual hints. They are only renamed by the column tool. Dates stored as month names, timestamps or two-digit years are left unchanged. The app handles one file and one worksheet at a time.
+
+## Deploy to GitHub Pages
+
+Keep the files in the repository root. In **Settings → Pages**, select **Deploy from a branch**, then **main** and **/(root)**. Save and wait for the Pages deployment to succeed. Open the reported URL and test the sample and both downloads. The included `.nojekyll` file keeps the site static.
+
+## Contribute
+
+Report issues with the browser, steps, expected result and actual result. Use invented examples and never attach confidential data. To propose a change, create a branch, run the checks below with Node.js 20 or newer, and open a pull request. Node is optional for running the website.
+
+```sh
+git switch -c improve-cleaning
+node --test tests/regression.cjs
+git diff --check
+```
+
+Possible future improvements include a manual separator override, additional date formats and larger-file processing in a background worker.
+
+[MIT License](LICENSE) · CleanSheet contributors

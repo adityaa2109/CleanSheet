@@ -14,7 +14,7 @@ Second line"
 00022,KABIR DAS,Surat,सूरत,not a date,09900000006,,  Call   later
 `;
 
-const maxBytes = 10_000_000;
+const core = window.CleanSheetCore;
 const themeKey = "cleansheet-theme";
 const byId = id => document.getElementById(id);
 const picker = byId("picker");
@@ -24,8 +24,8 @@ const themeButton = byId("theme");
 const notice = byId("notice");
 const error = byId("error");
 
-let selectedFile = null;
-let selectionNumber = 0;
+let active = null;
+let busy = false;
 
 function initialTheme() {
   try {
@@ -71,94 +71,337 @@ function selectionError(files) {
     return "Unsupported file. Choose a .csv or .xlsx file.";
   }
   if (file.size === 0) return "This file is empty. Choose a spreadsheet that contains data.";
-  if (file.size > maxBytes) return "This file is too large. Choose a file of 10 MB or less.";
+  if (file.size > core.limits.bytes) return "This file is too large. Choose a file of 10 MB or less.";
   return "";
 }
 
-// Check a small slice for obvious mistakes without parsing any rows or
-// loading a whole workbook into memory. Full format checks belong to parsing.
-async function checkFileStart(file) {
-  const bytes = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
-  if (fileType(file) === "XLSX") {
-    const binaryOffice = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
-    if (binaryOffice.every((byte, i) => bytes[i] === byte)) {
-      return "This may be a protected or older workbook. Save an unprotected .xlsx copy and try again.";
-    }
-    // XLSX files are ZIP containers. The first four bytes mark a file entry.
-    if (![0x50, 0x4b, 0x03, 0x04].every((byte, i) => bytes[i] === byte)) {
-      return "This does not look like an XLSX workbook. Save a new .xlsx copy in Excel and try again.";
-    }
-  } else {
-    if (bytes.includes(0)) return "This file may be binary or UTF-16. Export it as a UTF-8 CSV and try again.";
-    if (bytes.length === file.size && !new TextDecoder().decode(bytes).trim()) {
-      return "This CSV looks blank. Choose a file that contains data.";
-    }
+const actions = ["trim", "duplicates", "empty", "names", "dates"];
+const sheetSelect = byId("sheet");
+const dateDialog = byId("date-dialog");
+const grid = byId("grid");
+function updateButtons() {
+  for (const id of [...actions, "csv", "xlsx", "remove", "sheet"]) {
+    byId(id).disabled = busy || !active;
   }
-  return "";
+  for (const id of ["choose", "sample"]) byId(id).disabled = busy;
+  byId("undo").disabled = busy || !active?.session.canUndo;
+  byId("reset").disabled = busy || !active?.session.changed;
 }
 
-function showSelection() {
-  const hasFile = selectedFile !== null;
-  dropZone.classList.toggle("selected", hasFile);
-  byId("intro").hidden = hasFile;
-  byId("selection").hidden = !hasFile;
-  byId("remove").hidden = !hasFile;
-  byId("choose-text").textContent = hasFile ? "Change file" : "Choose file";
-
-  // textContent shows file names literally, even if they contain HTML tags.
-  byId("filename").textContent = hasFile ? selectedFile.name : "";
-  byId("file-info").textContent = hasFile
-    ? fileType(selectedFile) + " · " + readableSize(selectedFile.size)
-    : "";
-  byId("preview-title").textContent = hasFile ? "File selected" : "No data to preview";
-  byId("preview-note").textContent = hasFile
-    ? "This version checks the file type and size. Preview, cleaning and downloads are still in development."
-    : "Choose a file or try the sample data.";
+function result(message = "", invalid = []) {
+  error.textContent = "";
+  notice.textContent = message;
+  byId("invalid").hidden = !invalid.length;
+  byId("invalid").open = invalid.length > 0 && invalid.length <= 12;
+  byId("invalid-rows").textContent = invalid.length ? "Current sheet rows " + invalid.join(", ") : "";
 }
 
 function showError(message) {
-  notice.textContent = "";
-  error.textContent = message + (selectedFile ? " Your previous file is still selected." : "");
+  error.textContent = message;
+  error.scrollIntoView({ block: "nearest" });
 }
 
-async function selectFiles(files) {
-  // A second selection or Remove must win even if an earlier read finishes last.
-  const request = ++selectionNumber;
-  error.textContent = "";
-  const problem = selectionError(files);
-  if (problem) return showError(problem);
+function confirmAction(title, text, button, options) {
+  const dialog = byId("confirm");
+  byId("confirm-heading").textContent = title;
+  byId("confirm-text").textContent = text;
+  byId("proceed").textContent = button;
+  byId("book-choice").hidden = !options;
+  if (options) fillSheets(byId("initial-sheet"), options, 0);
+  dialog.returnValue = "cancel";
+  return new Promise(resolve => {
+    // Handle each answer immediately so fast, successive dialogs cannot
+    // accidentally receive an older dialog's queued close event.
+    const form = dialog.querySelector("form");
+    const finish = answer => {
+      form.onsubmit = null;
+      dialog.oncancel = null;
+      dialog.close();
+      resolve(answer);
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      finish(event.submitter?.value === "yes");
+    };
+    dialog.oncancel = event => {
+      event.preventDefault();
+      finish(false);
+    };
+    dialog.showModal();
+  });
+}
 
-  const candidate = files[0];
-  notice.textContent = "Checking file…";
-  let issue;
+// Paint the loading message before starting synchronous library work.
+async function task(message, work) {
+  if (busy) return;
+  busy = true;
+  const focus = document.activeElement;
+  error.textContent = "";
+  byId("busy").textContent = message;
+  byId("busy").hidden = false;
+  updateButtons();
+  await new Promise(resolve => setTimeout(resolve, 35));
   try {
-    issue = await checkFileStart(candidate);
-  } catch {
-    issue = "Could not read this file. Check that it is saved on this device, then choose it again.";
-  }
-  if (request !== selectionNumber) return;
-  if (issue) return showError(issue);
-
-  selectedFile = candidate;
-  showSelection();
-  notice.textContent = "";
-  byId("announcement").textContent = candidate.name + " selected. File type and size checked.";
-  if (fileType(candidate) === "XLSX") {
-    notice.textContent = "Long numbers already rounded by Excel cannot be recovered.";
-  }
-  if (document.activeElement === byId("sample") || document.activeElement === document.body) {
-    chooseButton.focus({ preventScroll: true });
+    await work();
+  } catch (problem) {
+    showError(problem.message || "This operation failed. Try a smaller file or a fresh export.");
+  } finally {
+    busy = false;
+    byId("busy").hidden = true;
+    updateButtons();
+    if (focus && focus !== document.body && focus.getClientRects().length && !focus.disabled) {
+      focus.focus({ preventScroll: true });
+    } else if (focus?.id === "sample" || focus?.id === "remove") {
+      chooseButton.focus({ preventScroll: true });
+    }
   }
 }
 
-function removeFile() {
-  ++selectionNumber;
-  selectedFile = null;
-  error.textContent = "";
-  notice.textContent = "";
-  showSelection();
-  byId("announcement").textContent = "File removed.";
+function fillSheets(select, names, index) {
+  select.replaceChildren(...names.map((name, i) => new Option(name, String(i))));
+  select.value = String(index);
+}
+
+function renderFile() {
+  const hasFile = !!active;
+  dropZone.classList.toggle("selected", hasFile);
+  byId("intro").hidden = hasFile;
+  byId("selection").hidden = byId("summary").hidden = byId("remove").hidden = !hasFile;
+  byId("choose-text").textContent = hasFile ? "Change file" : "Choose file";
+  byId("filename").textContent = active?.name || "";
+  byId("file-info").textContent = active?.info || "";
+  byId("warning").textContent = active?.warnings.join(" ") || "";
+  const multiple = active?.sheets.length > 1;
+  byId("sheet-name").hidden = multiple;
+  byId("sheet-name").textContent = active?.sheets[active.index] || "";
+  sheetSelect.parentElement.hidden = !multiple;
+  fillSheets(sheetSelect, active?.sheets || [], active?.index || 0);
+  updateButtons();
+}
+
+// The only place that writes table cells. Treat all user values as literal text.
+function previewCell(row, tag, text, scope) {
+  const node = document.createElement(tag);
+  if (scope) node.scope = scope;
+  node.textContent = text;
+  row.append(node);
+  return node;
+}
+
+function renderTable(keepPosition = false) {
+  const table = active?.session.table;
+  const left = keepPosition ? grid.scrollLeft : 0;
+  const top = keepPosition ? grid.scrollTop : 0;
+  byId("empty-grid").hidden = !!table;
+  grid.hidden = byId("preview-count").hidden = !table;
+  byId("rows").textContent = table ? core.number(table.rows.length) : "";
+  byId("columns").textContent = table ? String(table.headers.length) : "";
+  grid.replaceChildren();
+  if (!table) {
+    byId("preview-count").textContent = "";
+    return;
+  }
+
+  const view = document.createElement("table");
+  view.setAttribute("aria-label", "First 100 data rows of the current sheet");
+  const header = view.createTHead().insertRow();
+  previewCell(header, "th", "#", "col").setAttribute("aria-label", "Sheet row");
+  table.headers.forEach((name, c) => {
+    const cell = previewCell(header, "th", name, "col");
+    if (name === "") {
+      cell.className = "blank";
+      cell.textContent = "Blank " + (c + 1);
+      cell.setAttribute("aria-label", "Unnamed column " + (c + 1));
+    }
+  });
+  const body = view.createTBody();
+  const visible = table.rows.slice(0, 100);
+  visible.forEach((row, r) => {
+    const line = body.insertRow();
+    previewCell(line, "th", String(r + 2), "row");
+    for (const value of row) previewCell(line, "td", value);
+  });
+  grid.append(view);
+  grid.scrollLeft = left;
+  grid.scrollTop = top;
+  byId("preview-count").textContent = "Showing " + visible.length + " of " +
+    core.count(table.rows.length, "row") + " · Row 1 contains headers";
+}
+
+function setTable(file, parsed) {
+  active = { ...file, session: core.session(parsed.table), warnings: parsed.warnings };
+  renderFile();
+  renderTable();
+  result("Loaded " + core.count(parsed.table.rows.length, "row") + ". Choose a cleaning tool or download a copy.");
+}
+
+async function loadFile(file) {
+  let bytes;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    throw new Error("Could not read the file. Save it on your device and choose it again.");
+  }
+  const type = fileType(file);
+  const candidate = { name: file.name, info: type + " · " + readableSize(file.size), index: 0 };
+  let parsed;
+  if (type === "CSV") {
+    parsed = core.readCsv(bytes);
+    candidate.sheets = ["CSV"];
+    candidate.info += " · " + ({ ",": "Comma", ";": "Semicolon", "\t": "Tab" })[parsed.delimiter] + " separated";
+  } else {
+    candidate.sheets = core.sheetNames(bytes);
+    candidate.bytes = bytes;
+    if (candidate.sheets.length > 1) {
+      const confirmed = await confirmAction("Choose a sheet", "CleanSheet opens one sheet at a time. Switching sheets discards your changes.",
+        "Open sheet", candidate.sheets);
+      if (!confirmed) return;
+      candidate.index = Number(byId("initial-sheet").value);
+    }
+    parsed = core.readSheet(bytes, candidate.index);
+  }
+  if (active?.session.changed && !await confirmAction("Replace file?",
+      "You will lose changes to the current sheet. Download a copy first if you want to keep them.", "Replace file")) return;
+  setTable(candidate, parsed);
+}
+
+function selectFiles(files) {
+  if (busy || document.querySelector("dialog[open]")) return;
+  const problem = selectionError(files);
+  if (problem) return showError(problem + (active ? " The current sheet is unchanged." : ""));
+  // Capture File immediately. A dropped FileList is valid only during its event.
+  const candidate = files[0];
+  task("Reading spreadsheet…", async () => {
+    try { await loadFile(candidate); }
+    catch (problem) { showError(problem.message + (active ? " The current sheet is unchanged." : "")); }
+  });
+}
+
+async function switchSheet() {
+  const index = Number(sheetSelect.value);
+  sheetSelect.value = String(active.index);
+  if (index === active.index) return;
+  if (!await confirmAction("Switch sheets?", "Switching sheets discards changes to this sheet. Download a copy first to keep them.", "Switch sheet")) return;
+  task("Opening sheet…", () => {
+    const parsed = core.readSheet(active.bytes, index);
+    setTable({ ...active, index }, parsed);
+  });
+}
+
+async function removeFile() {
+  if (active.session.changed && !await confirmAction("Remove file?", "Changes to this sheet will be lost.", "Remove file")) return;
+  active = null;
+  byId("date-list").replaceChildren();
+  byId("initial-sheet").replaceChildren();
+  byId("example").textContent = "";
+  byId("day-label").textContent = "";
+  byId("month-label").textContent = "";
+  renderFile();
+  renderTable();
+  result();
   chooseButton.focus();
+}
+
+function clean(action, ...options) {
+  task("Cleaning spreadsheet…", () => {
+    const state = active.session;
+    const outcome = core[action](state.table, ...options);
+    state.apply(outcome);
+    if (outcome.changed) renderTable(true);
+    result(outcome.message, outcome.invalid);
+    notice.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function dateColumns() {
+  return Array.from(byId("date-list").querySelectorAll("input:checked"), input => +input.value);
+}
+
+function updateDateForm() {
+  const columns = dateColumns();
+  const sample = core.ambiguousExample(active.session.table, columns);
+  byId("date-order").hidden = !sample;
+  if (sample) {
+    byId("example").textContent = "How should we read " + sample + "?";
+    byId("day-label").textContent = "Day first (" + core.previewDate(sample, "day") + ")";
+    byId("month-label").textContent = "Month first (" + core.previewDate(sample, "month") + ")";
+  }
+  byId("apply-dates").disabled = !columns.length || (!!sample && !byId("date-form").elements.order.value);
+}
+
+function openDates() {
+  byId("date-form").reset();
+  const table = active.session.table;
+  const labels = table.headers.map((name, index) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = index;
+    const caption = document.createElement("span");
+    caption.textContent = (index + 1) + ". " + (name || "Unnamed column");
+    label.append(input, caption);
+    return label;
+  });
+  byId("date-list").replaceChildren(...labels);
+  updateDateForm();
+  dateDialog.showModal();
+}
+
+function applyDates(event) {
+  event.preventDefault();
+  const columns = dateColumns();
+  const order = byId("date-form").elements.order.value;
+  dateDialog.close();
+  clean("dates", columns, order);
+}
+
+function undo() {
+  active.session.undo();
+  renderTable(true);
+  updateButtons();
+  result("Undid the last change.");
+}
+
+async function reset() {
+  if (!await confirmAction("Reset this sheet?", "Restore the original data and clear the undo history for this sheet.", "Reset sheet")) return;
+  active.session.reset();
+  renderTable();
+  updateButtons();
+  result("Restored the original sheet.");
+}
+
+function saveBlob(bytes, type, filename) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Give Safari time to consume the URL before releasing the file.
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+async function download(format) {
+  const excel = format === "xlsx";
+  if (excel && !await confirmAction("Download XLSX?",
+      "Only the current sheet is included. All cells are saved as text. Formatting, formulas and other sheets are not preserved.", "Download XLSX")) return;
+  task("Preparing download…", () => {
+    const table = active.session.table;
+    const name = (active.name.replace(/\.(csv|xlsx)$/i, "") || "sheet") + "-cleaned." + format;
+    let message = "Prepared " + name + ".";
+    if (excel) {
+      const bytes = core.xlsxOutput(table);
+      saveBlob(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
+    } else {
+      const { data, protectedCount } = core.csvOutput(table);
+      saveBlob(data, "text/csv;charset=utf-8", name);
+      if (protectedCount) message += " Added a safety apostrophe to " + core.count(protectedCount, "formula-like cell") + ".";
+      message += " Use XLSX to keep leading zeros when opening in Excel.";
+    }
+    result(message);
+    notice.scrollIntoView({ block: "nearest" });
+  });
 }
 
 function trySample() {
@@ -213,3 +456,22 @@ dropZone.addEventListener("dragleave", hideDropTarget);
 dropZone.addEventListener("drop", receiveDrop);
 window.addEventListener("dragover", preventFileNavigation);
 window.addEventListener("drop", preventFileNavigation);
+sheetSelect.addEventListener("change", switchSheet);
+for (const action of actions) {
+  byId(action).addEventListener("click", action === "dates" ? openDates : () => clean(action));
+}
+byId("date-form").addEventListener("change", updateDateForm);
+byId("date-form").addEventListener("submit", applyDates);
+byId("cancel-dates").addEventListener("click", () => dateDialog.close());
+byId("undo").addEventListener("click", undo);
+byId("reset").addEventListener("click", reset);
+byId("csv").addEventListener("click", () => download("csv"));
+byId("xlsx").addEventListener("click", () => download("xlsx"));
+
+if (!core || !window.Papa || !window.XLSX) {
+  showError("A file reader could not load. Reload the page or unzip the entire project, including the vendor folder.");
+  if (!core) {
+    byId("sample").disabled = chooseButton.disabled = true;
+    dropZone.removeEventListener("drop", receiveDrop);
+  }
+}
