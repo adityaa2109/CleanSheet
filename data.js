@@ -222,7 +222,7 @@ const CleanSheet = (() => {
     const { rows, changes } = mapCells(table, clean);
     const headers = table.headers.map(clean);
     const total = changes + headers.filter((name, i) => name !== table.headers[i]).length;
-    return { table: { ...table, headers, rows }, changed: total > 0,
+    return { table: { ...table, headers, rows }, changed: total > 0, trimmed: total,
       message: total ? "Trimmed " + count(total, "cell") + "." : "No extra spaces found. Nothing changed." };
   }
 
@@ -245,7 +245,7 @@ const CleanSheet = (() => {
       return true;
     });
     const removed = table.rows.length - next.rows.length;
-    return { table: next, changed: removed > 0, message: removed
+    return { table: next, changed: removed > 0, removed, message: removed
       ? "Removed " + count(removed, "duplicate row") + ". Kept the first copy."
       : "No duplicate rows found. Nothing changed." };
   }
@@ -256,6 +256,7 @@ const CleanSheet = (() => {
     table.headers.forEach((header, c) => {
       if (header !== "" || next.rows.some(row => row[c] !== "")) kept.push(c);
     });
+    if (!kept.length) throw new Error("Every cell is blank. Nothing was removed.");
     const removedRows = table.rows.length - next.rows.length;
     const removedColumns = table.headers.length - kept.length;
     if (removedColumns) {
@@ -265,9 +266,31 @@ const CleanSheet = (() => {
       if (next.dates) next.dates = next.dates.map(row => row && project(row));
     }
     const changed = removedRows + removedColumns > 0;
-    return { table: next, changed, message: changed
+    return { table: next, changed, removedRows, removedColumns, message: changed
       ? "Removed " + count(removedRows, "empty row") + " and " + count(removedColumns, "empty column") + "."
       : "No empty rows or unnamed empty columns found. Nothing changed." };
+  }
+
+  // Removing empty rows first keeps blank rows out of the duplicate count.
+  // Return a single result so the whole operation takes one Undo.
+  function quick(table) {
+    const spaced = trim(table);
+    const blanks = empty(spaced.table);
+    const unique = duplicates(blanks.table);
+    const { trimmed } = spaced;
+    const { removedRows, removedColumns } = blanks;
+    const repeated = unique.removed;
+    const changed = spaced.changed || blanks.changed || unique.changed;
+    const changes = [];
+    if (trimmed) changes.push(count(trimmed, "cell") + " trimmed");
+    if (repeated) changes.push(count(repeated, "duplicate row") + " removed");
+    if (removedRows) changes.push(count(removedRows, "blank row") + " removed");
+    if (removedColumns) changes.push(count(removedColumns, "empty column") + " removed");
+    return {
+      table: changed ? unique.table : table, changed,
+      trimmed, repeated, removedRows, removedColumns,
+      message: changed ? changes.join(" · ") + "." : "No extra spaces, duplicate rows or empty data found."
+    };
   }
 
   function names(table) {
@@ -387,7 +410,7 @@ const CleanSheet = (() => {
     return XLSX.write(book, { type: "array", bookType: "xlsx", compression: true });
   }
 
-  return { limits, number, count, readCsv, sheetNames, readSheet, trim, duplicates,
+  return { limits, number, count, readCsv, sheetNames, readSheet, quick, trim, duplicates,
     empty, names, dates, previewDate: dateValue, ambiguousExample, session, protectCsv, csvOutput, xlsxOutput };
 })();
 if (typeof window !== "undefined") window.CleanSheetCore = CleanSheet;

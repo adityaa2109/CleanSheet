@@ -1,16 +1,24 @@
-# CleanSheet
+# CleanSheet · Free CSV and Excel cleaner
 
-[Open CleanSheet](https://adityaa2109.github.io/CleanSheet/) · [Download the source](https://github.com/adityaa2109/CleanSheet/archive/refs/heads/main.zip) · [Test guide](docs/TESTING.md)
+Clean up a contact list, attendance sheet or sales export in your browser. Remove duplicate rows, trim extra spaces and download a clean copy. Your spreadsheet stays on your device.
 
-CleanSheet helps you fix a messy CSV or Excel export without writing formulas or sending the file to a server. It works in a browser and is free under the MIT License.
+**[Try the interactive demo](https://adityaa2109.github.io/CleanSheet/?demo=1)** · [Clean your own file](https://adityaa2109.github.io/CleanSheet/) · [Download for offline use](https://github.com/adityaa2109/CleanSheet/archive/refs/heads/main.zip)
 
-![CleanSheet showing six cleaned sample rows, Hindi and Marathi text, zero-padded IDs and two invalid dates](docs/preview.jpg)
+[![The sample goes from 8 rows to 6. Quick clean trims Anaya’s name, removes a duplicate and a blank row, and keeps the zeros in ID 00017.](docs/cleansheet.png)](https://adityaa2109.github.io/CleanSheet/?demo=1)
 
-## Try it
+## Try it with a sample contact list
 
-1. Choose **Try sample data**, drop one file, or use **Choose file**. For a workbook with several sheets, pick the one to clean.
-2. Check the file name and counts. Row 1 contains the headers. The preview shows up to 100 data rows. Scroll sideways for more columns. The tools and downloads use the whole selected sheet.
-3. Choose a cleaning tool. The result tells you how many cells, rows or columns changed. You can undo up to eight recent changes. **Reset** restores the sheet as it was when opened.
+1. [Open the demo](https://adityaa2109.github.io/CleanSheet/?demo=1) and select **Quick clean**. The example goes from 8 rows and 8 columns to 6 rows and 7 columns.
+2. Check the result. Five cells were trimmed. One duplicate, one blank row and one unnamed empty column were removed. The first ID is still `00017`.
+3. Select **Undo** once to bring everything back, or download a **CSV** or **XLSX** copy.
+
+If CleanSheet saves you time, **star this repository on GitHub**. To show someone how it works, choose **Copy demo link** in the app. It shares the sample, even when your own file is open.
+
+## Clean your own spreadsheet
+
+1. Drop one CSV or XLSX file onto the page or select **Choose file**. For a workbook with several sheets, pick one to clean.
+2. Check the file name and counts. Row 1 contains the headers. The preview shows up to 100 data rows. Tools and downloads use the entire selected sheet.
+3. Pick **Quick clean** or use individual tools. The result tells you what changed. **Undo** reverses up to eight recent actions. **Reset** restores the original sheet.
 4. Choose **CSV** or **XLSX**. For example, `contacts.xlsx` becomes `contacts-cleaned.xlsx`. Download before switching sheets, leaving the page or reloading.
 
 **For phone numbers or IDs with leading zeros, choose XLSX.** CleanSheet writes every Excel cell as text. A spreadsheet program may guess types when opening CSV files, even when the original CSV text contains all the zeros.
@@ -19,6 +27,7 @@ CleanSheet helps you fix a messy CSV or Excel export without writing formulas or
 
 | Tool | Effect |
 | --- | --- |
+| Quick clean | Trims spaces, removes blank rows and unnamed empty columns, then keeps the first of matching rows. Undo reverses all three steps together. Date conversion and header renaming stay separate. |
 | Trim spaces | Removes surrounding whitespace on each line and reduces repeated spaces. Preserves line breaks. Includes headers. |
 | Remove duplicates | Compares whole rows exactly, including case and whitespace. Keeps the first occurrence. |
 | Remove empty data | Removes rows with no values, plus columns with neither a header nor any values. Trim first if a cell only contains spaces. |
@@ -29,7 +38,7 @@ For example, `03/04/2026` becomes `2026-04-03` with day first and `2026-03-04` w
 
 ## Privacy and data safety
 
-- The page reads local files in browser memory. CleanSheet does not upload files, log cell values, set cookies or use analytics. Only the theme preference is saved when the browser permits it. The hosting provider receives ordinary page requests when the hosted version is opened.
+- The page reads local files in browser memory. CleanSheet does not upload files, log cell values, set cookies or use analytics. Only the theme preference is saved when the browser permits it. Copy demo link writes the public sample URL to the clipboard only when you request it. The hosting provider receives ordinary page requests when the hosted version is opened.
 - HTML-like input is displayed as text. Formula cells are never evaluated by the app. For XLSX imports, cached results are preferred. A formula with no saved result is shown as text when available.
 - CSV exports use UTF-8 with a byte order mark (BOM), quoted fields and comma separators. Potential formula prefixes receive a leading apostrophe in the download. Ordinary signed numbers are preserved. This precaution changes the exported text of flagged cells and does not guarantee how other software will interpret a later re-save.
 - XLSX exports contain one sheet named **Cleaned**. They do not preserve formatting, live formulas, comments, charts, other sheets or original cell types. Exporting as text also protects values that start with an equals sign.
@@ -39,7 +48,7 @@ For example, `03/04/2026` becomes `2026-04-03` with day first and `2026-03-04` w
 
 Download and extract the full ZIP, then open `index.html`. Keep the folders together. There is no server, installation or build step. The sample button uses an embedded copy of [sample-messy.csv](sample-messy.csv) so it works without a server. The sample contains invented data and a literal `=2+3` example. Use a text editor to inspect the raw file.
 
-To work with Git instead:
+To work with Git, run these commands and open `index.html` in your browser.
 
 ```sh
 git clone https://github.com/adityaa2109/CleanSheet.git
@@ -78,7 +87,7 @@ Keep the files in the repository root. In **Settings → Pages**, select **Deplo
 
 ## Contribute
 
-Report issues with the browser, steps, expected result and actual result. Use invented examples and never attach confidential data. To propose a change, create a branch, run the checks below with Node.js 20 or newer, and open a pull request. Node is optional for running the website.
+[Report an issue](https://github.com/adityaa2109/CleanSheet/issues) with the browser, steps, expected result and actual result. Use invented examples and never attach confidential data. To propose a change, create a branch, run the checks below with Node.js 20 or newer, and open a pull request. Node is optional for running the website.
 
 ```sh
 git switch -c improve-cleaning

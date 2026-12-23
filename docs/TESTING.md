@@ -2,6 +2,13 @@
 
 The app runs directly from the project folder. For automated checks use `node --test tests/regression.cjs` from that folder. The following steps are also useful for learning how the pieces fit together. Each day includes a suggested commit message for anyone rebuilding the project in stages.
 
+## Quick clean and sharing
+
+- Open the homepage and toggle **Before** and **After**. The sample preview shows the first six rows of each version. Check for a duplicate, a blank row and extra spaces before cleaning. The result has six rows and seven columns.
+- Open [the demo](https://adityaa2109.github.io/CleanSheet/?demo=1). Verify that only the built-in sample loads. Choose **Quick clean** and check the five trimmed cells, one duplicate, one blank row and one empty column. The ambiguous date should stay unchanged.
+- Run **Quick clean** again. Check that it reports no changes. Select **Undo** once to get back the original eight rows and eight columns. Download both formats and reopen them.
+- Open a file with an invented name and content. Choose **Copy demo link** and check that the clipboard contains only `https://adityaa2109.github.io/CleanSheet/?demo=1`. With clipboard permission denied, the same URL should appear in a selectable field. Check that **Star on GitHub** opens the intended project in a separate tab and leaves the sheet untouched.
+
 ## Day 1 — choose a file
 
 Open the page, navigate with Tab and use Enter on **Try sample data**. The name should be `sample-messy.csv`. Switch theme and reload. The file should clear. The theme should remain if browser storage is allowed.
@@ -18,7 +25,7 @@ Suggested commit — `Read CSV and XLSX files and preview the selected sheet`
 
 ## Day 3 — clean rows and spaces
 
-Reload the sample. Work from the top of the tool list. Exact duplicate checks compare every cell, so trimming first can make more rows match.
+Reload the sample. Use the individual tools below Quick clean. Exact duplicate checks compare every cell, so trimming first can make more rows match.
 
 - Trim spaces. Expect 5 changed cells. Repeat and expect no changes.
 - Remove duplicates. Expect 1 fewer row.
@@ -57,7 +64,7 @@ Suggested commit — `Improve responsive controls and add data safety regression
 
 ## Day 7 — publish and verify
 
-Run the automated tests. Compare the screenshot in the README with the cleaned sample. Publish from main at the repository root, then verify the deployed version before creating a GitHub release tagged v1.0.0.
+Run the automated tests. Compare the before-and-after illustration in the README with the sample. Publish from main at the repository root, then verify the deployed version before creating a GitHub release tagged v1.0.0.
 
 Suggested commit — `Document deployment, tested limits and the release checklist`
 

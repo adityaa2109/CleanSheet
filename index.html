@@ -4,13 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>CleanSheet — CSV and Excel cleaner</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css">
+  <title>CleanSheet | Free CSV and Excel cleaner</title>
+  <meta name="description" content="Remove duplicate rows, trim extra spaces and clean up CSV and Excel files in your browser. Preview changes, undo and download a copy. No sign-up or file upload.">
+  <link rel="canonical" href="https://adityaa2109.github.io/CleanSheet/">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://adityaa2109.github.io/CleanSheet/">
+  <meta property="og:title" content="CleanSheet | Free CSV and Excel cleaner">
+  <meta property="og:description" content="Trim spaces and remove duplicate and blank rows in one click. Try the sample spreadsheet or clean your own file on your device.">
+  <meta property="og:image" content="https://adityaa2109.github.io/CleanSheet/docs/cleansheet.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="CleanSheet sample contacts go from eight rows to six. A duplicate and a blank row are removed, and the ID 00017 keeps its zeros.">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "CleanSheet",
+      "url": "https://adityaa2109.github.io/CleanSheet/",
+      "image": "https://adityaa2109.github.io/CleanSheet/docs/cleansheet.png",
+      "description": "Clean CSV and XLSX spreadsheets in the browser. Remove duplicates, trim spaces, remove empty data, normalize headers and format dates.",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Any",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "license": "https://github.com/adityaa2109/CleanSheet/blob/main/LICENSE"
+    }
+  </script>
+  <link rel="stylesheet" href="./style.css?v=2">
   <script src="./vendor/papaparse-5.5.3.min.js" defer></script>
   <script src="./vendor/xlsx-0.20.3.full.min.js" defer></script>
-  <script src="./data.js" defer></script>
-  <script src="./script.js" defer></script>
+  <script src="./data.js?v=2" defer></script>
+  <script src="./script.js?v=2" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -25,7 +51,16 @@
         </svg>
         CleanSheet
       </h1>
-      <p>Clean CSV and Excel files in your browser.</p>
+      <button id="share" type="button" aria-label="Copy demo link" title="Copy a link to the sample without sharing your data">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.75 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.75-1.7"/>
+        </svg>
+        <span>Copy demo link</span>
+      </button>
+      <a class="star" href="https://github.com/adityaa2109/CleanSheet" target="_blank" rel="noopener noreferrer" aria-label="Star CleanSheet on GitHub">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 3.1 6.45 7.1.95-5.15 4.95 1.25 7-6.3-3.4-6.3 3.4 1.25-7L1.8 9.4l7.1-.95Z"/></svg>
+        <span>Star<span class="wide"> on GitHub</span></span>
+      </a>
       <button id="theme" class="square" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">
         <svg class="moon" aria-hidden="true" viewBox="0 0 24 24">
           <path d="M20.9 13.3A9 9 0 0 1 10.7 3.1a9 9 0 1 0 10.2 10.2Z"/>
@@ -39,64 +74,86 @@
 
   <main class="wrap">
     <noscript>Turn on JavaScript in your browser and reload to choose a file.</noscript>
-    <section id="drop-zone" aria-label="Choose a spreadsheet" aria-describedby="privacy">
-      <input id="picker" type="file" accept=".csv,.xlsx" aria-label="Choose a CSV or XLSX file" hidden>
-      <div id="intro">
-        <!-- The small document stack is decorative. The buttons work without dragging. -->
-        <div class="papers" aria-hidden="true">
-          <div class="back-sheet"></div>
-          <div class="middle-sheet"></div>
-          <div class="front-sheet"><div class="mini-table"></div></div>
-          <i class="shine large"></i><i class="shine small"></i><i class="shine tiny"></i>
-        </div>
-        <h2>Drop your spreadsheet here</h2>
-        <p class="formats">CSV or XLSX files up to 10 MB</p>
-      </div>
-      <div id="selection" hidden>
-        <span class="file-icon">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z M14 2v6h6M8 12h8v6H8zM8 15h8M12 12v6"/>
-          </svg>
-        </span>
-        <div>
-          <h2 id="filename" dir="auto"></h2>
-          <p id="file-info"></p>
-        </div>
-      </div>
-      <div id="summary" hidden>
-        <div class="sheet-info">
-          <label for="sheet">Sheet</label>
-          <span id="sheet-name"></span>
-          <div class="select-wrap" hidden><select id="sheet" aria-label="Sheet"></select></div>
-        </div>
-        <div><span>Rows</span><strong id="rows"></strong></div>
-        <div><span>Columns</span><strong id="columns"></strong></div>
-      </div>
-      <div class="source-buttons">
-        <button id="choose" class="primary" type="button" aria-describedby="privacy">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
-          </svg>
-          <span id="choose-text">Choose file</span>
-        </button>
-        <button id="sample" type="button">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/>
-          </svg>
-          Try sample data
-        </button>
-        <button type="button" id="remove" class="square" aria-label="Remove file" title="Remove file" hidden>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
-        </button>
-      </div>
-      <p id="privacy">
-        <svg aria-hidden="true" viewBox="0 0 24 24">
-          <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
-        </svg>
-        Your files stay on your device
-      </p>
-      <div class="drop-hint" aria-hidden="true">Drop one CSV or XLSX file</div>
+    <div id="share-status" role="status" aria-live="polite"></div>
+    <section id="welcome" aria-labelledby="headline">
+      <h2 id="headline">Clean up <span>CSV and Excel</span> files</h2>
+      <p>Remove duplicates, trim extra spaces and fix dates in your browser. No sign-up needed.</p>
     </section>
+    <div id="start">
+      <section id="drop-zone" aria-label="Choose a spreadsheet" aria-describedby="privacy">
+        <input id="picker" type="file" accept=".csv,.xlsx" aria-label="Choose a CSV or XLSX file" hidden>
+        <div id="intro">
+          <!-- The small document stack is decorative. The buttons work without dragging. -->
+          <div class="papers" aria-hidden="true">
+            <div class="back-sheet"></div>
+            <div class="middle-sheet"></div>
+            <div class="front-sheet"><div class="mini-table"></div></div>
+            <i class="shine large"></i><i class="shine small"></i><i class="shine tiny"></i>
+          </div>
+          <h2>Drop your spreadsheet here</h2>
+          <p class="formats">CSV or XLSX · Up to 10 MB</p>
+        </div>
+        <div id="selection" hidden>
+          <span class="file-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z M14 2v6h6M8 12h8v6H8zM8 15h8M12 12v6"/>
+            </svg>
+          </span>
+          <div>
+            <h2 id="filename" dir="auto"></h2>
+            <p id="file-info"></p>
+          </div>
+        </div>
+        <div id="summary" hidden>
+          <div class="sheet-info">
+            <label for="sheet">Sheet</label>
+            <span id="sheet-name"></span>
+            <div class="select-wrap" hidden><select id="sheet" aria-label="Sheet"></select></div>
+          </div>
+          <div><span>Rows</span><strong id="rows"></strong></div>
+          <div><span>Columns</span><strong id="columns"></strong></div>
+        </div>
+        <div class="source-buttons">
+          <button id="choose" class="primary" type="button" aria-describedby="privacy">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+            </svg>
+            <span id="choose-text">Choose file</span>
+          </button>
+          <button id="sample" type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/>
+            </svg>
+            Try sample data
+          </button>
+          <button type="button" id="remove" class="square" aria-label="Remove file" title="Remove file" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p id="privacy">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+          </svg>
+          Your files stay on your device
+        </p>
+        <div class="drop-hint" aria-hidden="true">Drop one CSV or XLSX file</div>
+      </section>
+
+      <section id="example-card" class="panel" aria-labelledby="example-title">
+        <div class="example-head">
+          <h2 id="example-title">Sample preview</h2>
+          <div class="switch" role="group" aria-label="Compare the sample before and after Quick clean">
+            <button type="button" id="before" aria-pressed="true">Before</button>
+            <button type="button" id="after" aria-pressed="false">After</button>
+          </div>
+        </div>
+        <table class="comparison" aria-label="First six sample rows with cleanup notes">
+          <thead><tr><th scope="col">ID</th><th scope="col">Full name</th><th scope="col">City</th><th scope="col">Quick clean</th></tr></thead>
+          <tbody id="example-body"></tbody>
+        </table>
+        <p id="example-count" role="status" aria-atomic="true"></p>
+      </section>
+    </div>
 
     <p id="warning" role="status"></p>
     <div id="busy" role="status" aria-live="polite" hidden></div>
@@ -107,9 +164,16 @@
       <summary>Show rows with invalid dates</summary>
       <p id="invalid-rows"></p>
     </details>
-    <div class="workspace">
+    <div class="workspace" id="workspace" hidden>
       <section class="panel cleaning" aria-labelledby="tools-heading">
         <h2 id="tools-heading">Cleaning tools</h2>
+        <div class="quick-box">
+          <button type="button" class="primary" id="quick" aria-describedby="quick-hint" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3c.8 6 2.8 8.2 8 9-5.2.8-7.2 3-8 9-.8-6-2.8-8.2-8-9 5.2-.8 7.2-3 8-9ZM19 2v6m-3-3h6m-2 11v4m-2-2h4"/></svg>
+            Quick clean
+          </button>
+          <p id="quick-hint">Trim spaces, then remove blank rows, empty unnamed columns and duplicate rows.</p>
+        </div>
         <div class="tools">
           <button type="button" id="trim" disabled>
             <span class="tool-icon">
@@ -164,21 +228,6 @@
             </button>
           </div>
         </div>
-        <div class="empty-grid" id="empty-grid">
-          <div class="column-letters" aria-hidden="true">
-            <span></span><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span>
-          </div>
-          <div class="row-numbers" aria-hidden="true">
-            <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
-          </div>
-          <div class="preview-message">
-            <svg aria-hidden="true" viewBox="0 0 32 32">
-              <rect x="3" y="4" width="26" height="24" rx="3"/><path d="M3 12h26M3 20h26M12 12v16M21 12v16"/>
-            </svg>
-            <h3 id="preview-title">No data to preview</h3>
-            <p id="preview-note">Choose a file or try the sample data.</p>
-          </div>
-        </div>
         <div id="grid" tabindex="0" role="region" aria-label="Spreadsheet preview, scroll for more cells" hidden></div>
         <p id="preview-count" hidden></p>
         <div class="download">
@@ -194,6 +243,36 @@
         </div>
       </section>
     </div>
+    <section id="help" aria-labelledby="help-title">
+      <h2 id="help-title">Common questions</h2>
+      <details>
+        <summary>How do I remove duplicate rows from a CSV or Excel file?</summary>
+        <p>Choose a file and select <strong>Remove duplicates</strong>. CleanSheet keeps the first row when all cells match, including case and spaces. Choose <strong>Quick clean</strong> to trim spaces and remove blank rows and unnamed empty columns before checking for duplicates. One <strong>Undo</strong> reverses the whole cleanup.</p>
+      </details>
+      <details>
+        <summary>Does my spreadsheet leave my device?</summary>
+        <p>CleanSheet reads files in your browser and keeps them in memory. Only your theme preference is saved. <strong>Copy demo link</strong> always links to the built-in example. It never includes your file or its name.</p>
+      </details>
+      <details>
+        <summary>How do I keep leading zeros in phone numbers and IDs?</summary>
+        <p>Download an XLSX copy. CleanSheet stores the current sheet as text so IDs like 00017 keep their zeros. The copy leaves out other sheets, formatting and formulas. Digits already lost in the original file cannot be recovered.</p>
+      </details>
+      <details>
+        <summary>How can I fix mixed date formats?</summary>
+        <p>Choose <strong>Format dates</strong>, select the columns and tell CleanSheet whether 03/04/2026 means 3 April or 4 March. It converts valid dates to YYYY-MM-DD and lists rows with invalid dates for review.</p>
+      </details>
+    </section>
+    <footer>
+      <span>Free and open source</span>
+      <a href="https://github.com/adityaa2109/CleanSheet#readme" target="_blank" rel="noopener noreferrer">Documentation</a>
+      <a href="https://github.com/adityaa2109/CleanSheet/issues" target="_blank" rel="noopener noreferrer">Report an issue</a>
+    </footer>
+    <dialog id="copy-dialog" aria-labelledby="copy-heading">
+      <h2 id="copy-heading">Copy demo link</h2>
+      <p>Copy this link to share the built-in sample. Your file stays on your device.</p>
+      <input type="text" aria-label="Demo link" id="demo-url" readonly>
+      <form method="dialog" class="dialog-actions"><button type="submit">Close</button></form>
+    </dialog>
     <dialog id="date-dialog" aria-labelledby="date-heading">
       <form id="date-form">
         <h2 id="date-heading">Format dates</h2>

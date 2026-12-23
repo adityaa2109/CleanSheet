@@ -163,3 +163,41 @@ test("10 MB CSV with 50,000 data rows retains the final record", () => {
   assert.equal(table.rows.length,50000);
   assert.equal(table.rows.at(-1)[0],"0002");
 });
+
+test("Quick clean matches the sample preview and undoes in one step", () => {
+  const original = csv(sample);
+  const state = core.session(original);
+  const change = core.quick(original);
+  assert.deepEqual([change.trimmed, change.repeated, change.removedRows, change.removedColumns], [5,1,1,1]);
+  state.apply(change);
+  assert.deepEqual([state.table.rows.length, state.table.headers.length], [6,7]);
+  assert.deepEqual(state.table.headers.slice(1,5), ["Full Name","City","City","Join Date"]);
+  assert.deepEqual(state.table.rows[0].slice(0,5), ["00017","Anaya Joshi","Nashik","नाशिक","31/01/2026"]);
+  assert.equal(state.table.rows[1][4],"03/04/2026");
+  assert.equal(state.table.rows.at(-1).at(-1), "Call later");
+  assert.equal(core.quick(state.table).changed, false);
+  state.apply(core.quick(state.table));
+  state.undo();
+  assert.equal(state.canUndo, false);
+  assert.equal(state.table, original);
+  assert.deepEqual(state.table, csv(sample));
+});
+
+test("Quick clean keeps the first match after trimming and aligns Excel dates", () => {
+  const sheet = csv('ID, ,Date,Named\n 01,,02/03/2026,\n01,,02/03/2026,\n , , , \n,,,\n02,,03/04/2026,');
+  sheet.dates = [{2:"2026-03-02"},{2:"2026-03-02"},null,null,{2:"2026-04-03"}];
+  const change = core.quick(sheet);
+  assert.deepEqual([change.repeated,change.removedRows,change.removedColumns],[1,2,1]);
+  assert.deepEqual(change.table.headers,["ID","Date","Named"]);
+  assert.deepEqual(core.dates(change.table,[1]).table.rows,[["01","2026-03-02",""],["02","2026-04-03",""]]);
+  const noChange = core.quick(change.table);
+  assert.equal(noChange.table, change.table);
+  assert.equal(noChange.changed, false);
+});
+
+test("an all-whitespace sheet cannot turn into a zero-column export", () => {
+  const source = csv(" , \n , ");
+  assert.throws(() => core.quick(source), /blank/);
+  assert.deepEqual(source.headers, [" "," "]);
+  assert.deepEqual(source.rows, [[" "," "]]);
+});

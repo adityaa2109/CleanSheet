@@ -75,7 +75,7 @@ function selectionError(files) {
   return "";
 }
 
-const actions = ["trim", "duplicates", "empty", "names", "dates"];
+const actions = ["quick", "trim", "duplicates", "empty", "names", "dates"];
 const sheetSelect = byId("sheet");
 const dateDialog = byId("date-dialog");
 const grid = byId("grid");
@@ -165,6 +165,9 @@ function fillSheets(select, names, index) {
 function renderFile() {
   const hasFile = !!active;
   dropZone.classList.toggle("selected", hasFile);
+  byId("start").classList.toggle("editing", hasFile);
+  byId("welcome").hidden = byId("example-card").hidden = byId("help").hidden = hasFile;
+  byId("workspace").hidden = !hasFile;
   byId("intro").hidden = hasFile;
   byId("selection").hidden = byId("summary").hidden = byId("remove").hidden = !hasFile;
   byId("choose-text").textContent = hasFile ? "Change file" : "Choose file";
@@ -192,7 +195,6 @@ function renderTable(keepPosition = false) {
   const table = active?.session.table;
   const left = keepPosition ? grid.scrollLeft : 0;
   const top = keepPosition ? grid.scrollTop : 0;
-  byId("empty-grid").hidden = !!table;
   grid.hidden = byId("preview-count").hidden = !table;
   byId("rows").textContent = table ? core.number(table.rows.length) : "";
   byId("columns").textContent = table ? String(table.headers.length) : "";
@@ -232,10 +234,12 @@ function setTable(file, parsed) {
   active = { ...file, session: core.session(parsed.table), warnings: parsed.warnings };
   renderFile();
   renderTable();
-  result("Loaded " + core.count(parsed.table.rows.length, "row") + ". Choose a cleaning tool or download a copy.");
+  result(file.demo
+    ? "Sample loaded. Try Quick clean to go from 8 rows to 6. Undo brings them back."
+    : "Loaded " + core.count(parsed.table.rows.length, "row") + ". Choose a cleaning tool or download a copy.");
 }
 
-async function loadFile(file) {
+async function loadFile(file, demo) {
   let bytes;
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
@@ -243,7 +247,7 @@ async function loadFile(file) {
     throw new Error("Could not read the file. Save it on your device and choose it again.");
   }
   const type = fileType(file);
-  const candidate = { name: file.name, info: type + " · " + readableSize(file.size), index: 0 };
+  const candidate = { demo, name: file.name, info: type + " · " + readableSize(file.size), index: 0 };
   let parsed;
   if (type === "CSV") {
     parsed = core.readCsv(bytes);
@@ -265,14 +269,14 @@ async function loadFile(file) {
   setTable(candidate, parsed);
 }
 
-function selectFiles(files) {
+function selectFiles(files, demo = false) {
   if (busy || document.querySelector("dialog[open]")) return;
   const problem = selectionError(files);
   if (problem) return showError(problem + (active ? " The current sheet is unchanged." : ""));
   // Capture File immediately. A dropped FileList is valid only during its event.
   const candidate = files[0];
   task("Reading spreadsheet…", async () => {
-    try { await loadFile(candidate); }
+    try { await loadFile(candidate, demo); }
     catch (problem) { showError(problem.message + (active ? " The current sheet is unchanged." : "")); }
   });
 }
@@ -406,7 +410,58 @@ async function download(format) {
 
 function trySample() {
   const sample = new File([sampleCsv], "sample-messy.csv", { type: "text/csv;charset=utf-8" });
-  selectFiles([sample]);
+  selectFiles([sample], true);
+}
+
+// Use the real cleaner on the bundled contacts. Never pass a visitor's
+// session, file name, or current URL to the public sharing controls.
+function showExample(after) {
+  const source = core.readCsv(new TextEncoder().encode(sampleCsv)).table;
+  const cleaned = core.quick(source);
+  const table = after ? cleaned.table : source;
+  const body = byId("example-body");
+  body.replaceChildren();
+  const seen = new Set();
+  const firstSix = table.rows.slice(0, 6);
+  for (const row of firstSix) {
+    const line = body.insertRow();
+    const key = JSON.stringify(row);
+    const duplicate = seen.has(key);
+    const blank = row.every(value => !value);
+    seen.add(key);
+    for (const value of row.slice(0, 3)) previewCell(line, "td", value);
+    const label = after ? "Kept" : blank ? "Blank row" : duplicate ? "Duplicate"
+      : row[1] !== row[1].trim() || / {2}/.test(row[1]) ? "Spaces" : "";
+    const cell = previewCell(line, "td", "");
+    if (!label) continue;
+    const note = document.createElement("span");
+    note.textContent = label;
+    note.className = after ? "kept" : blank || duplicate ? "removed" : "trimmed";
+    cell.append(note);
+  }
+  byId("before").setAttribute("aria-pressed", String(!after));
+  byId("after").setAttribute("aria-pressed", String(after));
+  byId("example-count").textContent = (after ? "After" : "Before") + " Quick clean · " +
+    firstSix.length + " of " + core.count(table.rows.length, "row") + " · " +
+    core.count(table.headers.length, "column");
+}
+
+let copyTimer;
+async function copyDemo() {
+  const url = new URL("?demo=1", document.querySelector('link[rel="canonical"]').href).href;
+  const status = byId("share-status");
+  clearTimeout(copyTimer);
+  status.textContent = "";
+  try {
+    await navigator.clipboard.writeText(url);
+    status.textContent = "Demo link copied. Only the sample is shared.";
+    copyTimer = setTimeout(() => { status.textContent = ""; }, 3500);
+  } catch {
+    const field = byId("demo-url");
+    field.value = url;
+    byId("copy-dialog").showModal();
+    field.select();
+  }
 }
 
 function isFileDrag(event) {
@@ -448,6 +503,7 @@ picker.addEventListener("change", () => {
   if (picker.files.length) selectFiles(Array.from(picker.files));
   picker.value = ""; // Allow selecting the same file again.
 });
+byId("share").addEventListener("click", copyDemo);
 byId("sample").addEventListener("click", trySample);
 byId("remove").addEventListener("click", removeFile);
 dropZone.addEventListener("dragenter", showDropTarget);
@@ -474,4 +530,14 @@ if (!core || !window.Papa || !window.XLSX) {
     byId("sample").disabled = chooseButton.disabled = true;
     dropZone.removeEventListener("drop", receiveDrop);
   }
+}
+
+if (core && window.Papa) {
+  showExample(false);
+  byId("before").addEventListener("click", () => showExample(false));
+  byId("after").addEventListener("click", () => showExample(true));
+  if (new URLSearchParams(location.search).get("demo") === "1") trySample();
+} else {
+  byId("before").disabled = byId("after").disabled = true;
+  byId("example-count").textContent = "The sample needs the CSV reader.";
 }
